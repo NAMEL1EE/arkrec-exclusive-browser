@@ -31,7 +31,12 @@
   const formatDeadline = new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   })
-  const activities = data.groups.filter(group => group.story === ACTIVITY && group.stages.length > 0)
+  const schedule = window.ARKREC_EVENT_SCHEDULE ?? []
+  const currentTime = Date.now()
+  const featuredNames = new Set(schedule.filter(event => event.noticeId && (event.end + 1) * 1000 > currentTime)
+    .map(event => normalize(event.name)))
+  const activities = data.groups.filter(group => group.story === ACTIVITY &&
+    (group.stages.length > 0 || (group.overview?.length && featuredNames.has(normalize(group.episode)))))
   const activityYears = new Map()
   for (const group of activities) {
     const year = yearOf(group)
@@ -67,7 +72,6 @@
   }
 
   function renderActiveActivities() {
-    const schedule = window.ARKREC_EVENT_SCHEDULE ?? []
     const byName = new Map(data.groups.filter(group => group.story === ACTIVITY)
       .map(group => [normalize(group.episode), group]))
     const open = document.createDocumentFragment()
@@ -80,24 +84,33 @@
     for (const { name, start, end, rerun, noticeId } of entries) {
       const group = byName.get(normalize(name))
       const future = start * 1000 > now
-      if (!group || (future && !(rerun && noticeId))) continue
+      if ((!group || future) && !noticeId) continue
       nextChange = Math.min(nextChange, (future ? start : end + 1) * 1000)
-      if (shown.has(group.id)) continue
-      shown.add(group.id)
+      const key = normalize(name)
+      if (shown.has(key)) continue
+      shown.add(key)
 
       const link = makeElement('a', '', 'active-activity-link')
-      link.href = '#' + new URLSearchParams({ group: group.id })
+      if (group) {
+        link.href = '#' + new URLSearchParams({ group: group.id })
+      } else {
+        link.href = 'https://ak.hypergryph.com/news/' + encodeURIComponent(noticeId)
+        link.target = '_blank'
+        link.rel = 'noopener'
+      }
       const title = makeElement('span', '', 'group-label')
-      const code = eventCode(group)
+      const code = group && eventCode(group)
       if (code) title.append(makeElement('span', code, 'event-code'))
-      title.append(makeElement('strong', group.episode + (rerun && !group.episode.endsWith('复刻') ? '·复刻' : '')))
+      const episode = group?.episode ?? name
+      title.append(makeElement('strong', episode + (rerun && !episode.endsWith('复刻') ? '·复刻' : '')))
       const time = (future ? start : end) * 1000
       const date = makeElement('time', (future ? '关卡预计开放 ' : '关卡开放至 ') + formatDeadline.format(time), 'active-activity-deadline')
       date.dateTime = new Date(time).toISOString()
-      const arrow = makeElement('span', '→', 'active-activity-arrow')
+      const arrow = makeElement('span', group ? '→' : '↗', 'active-activity-arrow')
+      if (!group) link.setAttribute('aria-label', episode + ' 官方公告')
       arrow.setAttribute('aria-hidden', 'true')
       link.append(title, date, arrow)
-      link.addEventListener('click', event => {
+      if (group) link.addEventListener('click', event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         groupSearch.value = ''

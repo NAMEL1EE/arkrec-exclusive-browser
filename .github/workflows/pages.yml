@@ -35,17 +35,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: 同步活动预告
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.refresh)
+        run: |
+          if ! node scripts/event-schedule.mjs; then
+            echo "::warning::活动日程同步失败，继续使用上次保存的日程。"
+          fi
       - name: 更新解手流快照
         if: github.event_name == 'workflow_dispatch' && inputs.refresh
         env:
           MAX_PAGES: ${{ inputs.max_pages }}
         run: |
           node scripts/sync.mjs update --max-pages "$MAX_PAGES"
-      - name: 同步活动预告
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.refresh)
+      - name: 同步还未收录的新活动
+        if: github.event_name == 'schedule'
         run: |
-          if ! node scripts/event-schedule.mjs; then
-            echo "::warning::活动日程同步失败，继续使用上次保存的日程。"
+          if ! node scripts/sync.mjs update --when-new-activity; then
+            echo "::warning::新活动关卡同步失败，保留现有快照并在下次定时检查时重试。"
           fi
       - name: 保存已更新的数据
         id: save

@@ -10,6 +10,8 @@ export const FLOW = '解手流'
 const STORIES = ['活动关卡', '主线关卡']
 const ORIGIN = 'https://wiki.arkrec.com'
 const PREFIX = 'window.ARKREC_SNAPSHOT = '
+const scheduleFile = new URL('../dist/event-schedule.js', import.meta.url)
+const schedulePrefix = 'window.ARKREC_EVENT_SCHEDULE = '
 const snapshotFile = fileURLToPath(new URL('../dist/snapshot.js', import.meta.url))
 const flowRecordsFile = fileURLToPath(new URL('../data/flow-records.json', import.meta.url))
 const byCode = new Intl.Collator('zh-CN', { numeric: true })
@@ -138,7 +140,10 @@ export async function findChanges(request, cursor, maxPages = 32) {
     const { data } = await request('/v1/record/latest-records', { skip })
     if (!Array.isArray(data)) throw new Error('源站最新记录结构异常')
     if (!data.length) {
-      if (cursor.id !== null) throw new Error('最新记录翻到底仍未找到上次的游标')
+      if (cursor.id !== null) {
+        console.warn('源站最新收录列表未到达上次游标，保留游标并继续核对独享与关卡目录')
+        return { targets, newDetails, cursor }
+      }
       return result()
     }
     for (const row of data) {
@@ -169,7 +174,18 @@ function readCachedExclusive(details) {
   }))
 }
 
-export async function updateSnapshot(snapshot, request, maxPages) {
+export function activitiesNeedingSync(snapshot, schedule, now = Date.now()) {
+  const groups = new Map(snapshot.groups.map(group => [group.id, group]))
+  const syncedAt = Date.parse(snapshot.syncedAt)
+  return schedule.filter(event => {
+    const starts = event.start * 1000
+    if (!event.noticeId || starts > now || (event.end + 1) * 1000 <= now) return false
+    const group = groups.get(groupKey('活动关卡', event.name))
+    return !group?.overview?.length || !group.stages.length || syncedAt < starts
+  }).map(event => event.name)
+}
+
+export async function updateSnapshot(snapshot, request, maxPages, pendingActivities = []) {
   const { targets, newDetails, cursor } = await findChanges(request, snapshot.cursor, maxPages)
   const episodes = normalizeOpenEpisodes((await request(openEpisodesPath)).data)
   const previous = snapshot.wikiExclusiveHistory
@@ -183,7 +199,8 @@ export async function updateSnapshot(snapshot, request, maxPages) {
   const source = result.unchanged ? readCachedExclusive(wikiExclusiveHistory.details) : result.data
   const stages = getExclusive(source)
   const catalog = new Map(snapshot.groups.map(group => [group.id, group]))
-  const needsMenu = [...targets.values()].some(row => {
+  const missingActivity = pendingActivities.some(name => !catalog.get(groupKey('活动关卡', name))?.overview?.length)
+  const needsMenu = missingActivity || [...targets.values()].some(row => {
     const group = catalog.get(groupKey(row.story, row.episode))
     const isStage = stage => stage.operation === row.operation && stage.cn_name === row.cn_name
     return !group || (isOverviewStage(row.story, row.operation) && !group.overview?.some(isStage))
@@ -289,6 +306,7 @@ async function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     'snapshot-file': { type: 'string' }, 'menu-file': { type: 'string' },
     'captured-at': { type: 'string' }, 'records-dir': { type: 'string' }, 'partitions-dir': { type: 'string' }, 'max-pages': { type: 'string', default: '32' },
+    'when-new-activity': { type: 'boolean' },
   } })
   const [command] = positionals
   const request = makeClient()
@@ -318,7 +336,18 @@ async function main() {
     if (!current?.startsWith(PREFIX)) throw new Error('当前没有有效快照，请先执行 init')
     snapshot = JSON.parse(current.slice(PREFIX.length).trimEnd().replace(/;$/, ''))
     if (snapshot.schema !== 1 || snapshot.flow !== FLOW) throw new Error('快照版本或流派不匹配')
-    snapshot = await updateSnapshot({ ...snapshot, flowRecords: await readFlowIndex() }, request, maxPages)
+    const schedule = await readFile(scheduleFile, 'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error
+      return schedulePrefix + '[]'
+    })
+    if (!schedule.startsWith(schedulePrefix)) throw new Error('活动日程格式无效')
+    const pendingActivities = activitiesNeedingSync(snapshot, JSON.parse(schedule.slice(schedulePrefix.length)))
+    if (values['when-new-activity'] && !pendingActivities.length) {
+      console.log('当前活动已同步')
+      return
+    }
+    if (pendingActivities.length) console.log('同步开放活动：' + pendingActivities.join('、'))
+    snapshot = await updateSnapshot({ ...snapshot, flowRecords: await readFlowIndex() }, request, maxPages, pendingActivities)
   } else if (command === 'details') {
     if (!current?.startsWith(PREFIX)) throw new Error('当前没有有效快照，请先执行 init')
     const previous = JSON.parse(current.slice(PREFIX.length).trimEnd().replace(/;$/, ''))

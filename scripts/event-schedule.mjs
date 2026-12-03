@@ -68,7 +68,7 @@ function noticeWindow(html, publishedAt) {
     .replace(/&(?:nbsp|#160);/gi, ' ')
     .replace(/&(?:ndash|mdash);/gi, '-')
     .replace(/\s+/g, ' ').trim()).filter(Boolean)
-  const heading = lines.findIndex(line => /^(?:活动)?关卡(?:开启|开放)时间\s*[:：]/.test(line))
+  const heading = lines.findIndex(line => /^(?:活动)?关卡(?:(?:开启|开放)时间|将进行分段式(?:开启|开放))\s*[:：]/.test(line))
   const first = heading < 0 ? lines.find(line => /^活动时间\s*[:：]/.test(line)) : lines[heading]
   if (!first) return null
   const windows = [readRange(first, publishedAt)].filter(Boolean)
@@ -107,14 +107,17 @@ const previous = JSON.parse(previousText.slice(prefix.length))
 const announced = previous.filter(event => event.noticeId && event.end >= now)
 const known = new Set(announced.map(event => event.noticeId))
 const headlines = await sourceOrPrevious('官网活动新闻暂不可用', async () => activityNotices(await newsPage()), [])
-// Fetch at most five previously unseen rerun announcements, never a full news archive.
+// Fetch at most five previously unseen announcements about playable events.
+const eventTitle = /[「〖《]([^」〗》]+)[」〗》]\s*(限时复刻|复刻|限时活动)/
 const candidates = headlines.filter(row => /^\d+$/.test(row.cid) && row.displayTime > now - 45 * 86400
-  && /[「〖《][^」〗》]+[」〗》]\s*(?:限时)?复刻/.test(row.title) && !known.has(row.cid)).slice(0, 5)
+  && typeof row.title === 'string' && eventTitle.test(row.title) && !known.has(row.cid)).slice(0, 5)
 for (const { cid, title, displayTime } of candidates) {
-  const event = await sourceOrPrevious('无法读取复刻公告 ' + cid, async () => {
-    const name = title.match(/[「〖《]([^」〗》]+)[」〗》]\s*(?:限时)?复刻/)[1]
-    const window = noticeWindow(await newsPage(cid), displayTime)
-    return window && { name, ...window, rerun: true, noticeId: cid }
+  const event = await sourceOrPrevious('无法读取活动公告 ' + cid, async () => {
+    const [, name, kind] = title.match(eventTitle)
+    const html = await newsPage(cid)
+    if (!/(?:活动|作战)关卡/.test(html)) return null
+    const window = noticeWindow(html, displayTime)
+    return window && { name, ...window, rerun: kind.endsWith('复刻'), noticeId: cid }
   }, null)
   if (event && event.end >= now) announced.push(event)
 }
@@ -131,4 +134,4 @@ if (updated !== previousText) {
   await writeFile(temp, updated, 'utf8')
   await rename(temp, output)
 }
-console.log('已同步 ' + schedule.length + ' 项活动关卡日程，其中 ' + announced.length + ' 项来自官网复刻公告')
+console.log('已同步 ' + schedule.length + ' 项活动关卡日程，其中 ' + announced.length + ' 项来自官网活动公告')
