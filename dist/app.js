@@ -325,7 +325,8 @@
     $('group-type').textContent = selected.story
     $('group-title').textContent = displayLabel(selected)
     $('total').textContent = selected.stages.length
-    const modes = Object.keys(modeNames).filter(mode => mode !== 'sandbox' || selected.runeStages?.length)
+    const hasSandbox = selected.runeStages?.length || selected.stages.some(stage => stage.sandbox?.length)
+    const modes = Object.keys(modeNames).filter(mode => mode !== 'sandbox' || hasSandbox)
     for (const header of document.querySelectorAll('#table-wrap thead [data-mode]')) header.hidden = !modes.includes(header.dataset.mode)
     const fragment = document.createDocumentFragment()
     for (const stage of selected.stages) {

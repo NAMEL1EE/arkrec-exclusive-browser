@@ -17,6 +17,7 @@ const flowRecordsFile = fileURLToPath(new URL('../data/flow-records.json', impor
 const byCode = new Intl.Collator('zh-CN', { numeric: true })
 const exclusivePath = '/v1/api/exclusive-operators'
 const openEpisodesPath = '/v1/user/open-episodes'
+const exclusiveModes = new Map([['', 'normal'], ['突袭', 'challenge'], ['沙盘', 'sandbox']])
 
 const groupKey = (story, episode) => story + '/' + episode
 const relevant = row => STORIES.includes(row.story)
@@ -43,8 +44,9 @@ export function getExclusive(source, targetKeys) {
         normal: [], challenge: [],
       }
       const kind = String(row.operationType ?? '').trim()
-      if (kind !== '' && kind !== '突袭') throw new Error('识别到新的关卡难度 ' + kind)
-      const operators = kind === '突袭' ? stage.challenge : stage.normal
+      const mode = exclusiveModes.get(kind)
+      if (!mode) throw new Error('识别到新的关卡难度 ' + kind)
+      const operators = stage[mode] ?? (stage[mode] = [])
       if (!operators.includes(name)) operators.push(name)
       stages.set(key, stage)
     }
@@ -95,11 +97,11 @@ function getCatalog(menu) {
 function buildGroups(catalog, stages) {
   const groups = new Map([...catalog].map(([id, group]) => [id, { ...group, stages: [] }]))
   for (const stage of stages.values()) {
-    const { story, episode, operation, cn_name, normal, challenge } = stage
+    const { story, episode, operation, cn_name, normal, challenge, sandbox } = stage
     const id = groupKey(story, episode)
     const chapter = story === '主线关卡' ? Number(operation.match(/^[A-Z]*(\d+)-/i)?.[1] ?? NaN) : NaN
     const group = groups.get(id) ?? { id, story, episode, chapter: Number.isFinite(chapter) ? chapter : null, release: null, stages: [] }
-    group.stages.push({ operation, cn_name, normal, challenge })
+    group.stages.push({ operation, cn_name, normal, challenge, ...(sandbox?.length && { sandbox }) })
     groups.set(id, group)
   }
   return [...groups.values()].sort((left, right) =>
@@ -115,10 +117,11 @@ function buildGroups(catalog, stages) {
 
 export function initialSnapshot(source, menu, capturedAt, etag = null) {
   if (!Number.isFinite(Date.parse(capturedAt))) throw new Error('需要指定首份快照的采集时间')
+  const stages = getExclusive(source)
   return {
     schema: 1, flow: FLOW, capturedAt, syncedAt: capturedAt,
     cursor: { at: capturedAt, id: null }, etag,
-    groups: buildGroups(getCatalog(menu), getExclusive(source)),
+    groups: buildGroups(getCatalog(menu), stages), wikiSandbox: wikiProvidesSandbox(stages),
   }
 }
 
@@ -164,6 +167,13 @@ export async function findChanges(request, cursor, maxPages = 32) {
     skip += data.length
   }
   throw new Error('本次已达到最新记录请求上限，已保留原快照和游标。可在低峰时提高 --max-pages 单次追平。')
+}
+
+function wikiProvidesSandbox(stages) {
+  for (const stage of stages.values()) {
+    if (stage.story === '主线关卡' && stage.sandbox?.length) return true
+  }
+  return false
 }
 
 function readCachedExclusive(details) {
@@ -214,10 +224,11 @@ export async function updateSnapshot(snapshot, request, maxPages, pendingActivit
   const records = new Map((snapshot.flowRecords ?? []).map(record => [record.id, record]))
   for (const record of newDetails) records.set(record.id, record)
   const flowRecords = [...records.values()]
+  const wikiSandbox = snapshot.wikiSandbox || wikiProvidesSandbox(stages)
   let groups = buildGroups(catalog, stages)
-  if (flowRecords.length) groups = withFlowSteps(groups, flowRecords)
+  if (flowRecords.length) groups = withFlowSteps(groups, flowRecords, { wikiSandbox })
   console.log('已按独享汇总核对 ' + stages.size + ' 个关卡，本次新增步数记录 ' + newDetails.length + ' 条')
-  return { ...snapshot, groups, cursor, etag: result.etag, flowRecords, syncedAt, wikiExclusiveHistory }
+  return { ...snapshot, groups, cursor, etag: result.etag, flowRecords, syncedAt, wikiExclusiveHistory, wikiSandbox }
 }
 
 function makeClient() {
@@ -361,7 +372,10 @@ async function main() {
       const catalog = getCatalog(JSON.parse(await readFile(values['menu-file'], 'utf8')))
       groups = groups.map(group => ({ ...group, ...catalog.get(group.id), stages: group.stages }))
     }
-    snapshot = { ...previous, flowRecords, groups: withFlowSteps(groups, flowRecords) }
+    snapshot = {
+      ...previous, flowRecords,
+      groups: withFlowSteps(groups, flowRecords, { wikiSandbox: previous.wikiSandbox }),
+    }
   } else {
     throw new Error('用法 node scripts/sync.mjs init|update|details')
   }

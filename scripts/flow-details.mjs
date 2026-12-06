@@ -87,7 +87,7 @@ function splitDifficulties(stage, records) {
   }
 }
 
-export function withFlowSteps(groups, records) {
+export function withFlowSteps(groups, records, { wikiSandbox = false } = {}) {
   const byStage = new Map()
   for (const record of records) {
     if (!byStage.has(record.key)) byStage.set(record.key, [])
@@ -97,12 +97,13 @@ export function withFlowSteps(groups, records) {
     const keyOf = stage => stageKey({ ...stage, story: group.story, episode: group.episode })
     const recordsAt = stage => byStage.get(keyOf(stage)) ?? []
     const activity = group.story === '活动关卡'
-    const runeKeys = new Set((group.runeStages ?? []).map(keyOf))
+    const runeStages = wikiSandbox ? [] : group.runeStages ?? []
+    const runeKeys = new Set(runeStages.map(keyOf))
     const stages = group.stages.filter(stage =>
       !runeKeys.has(keyOf(stage)) && (!activity || !isTrainingStage(stage.operation))
     ).map(({ steps, ...stage }) => stage)
 
-    for (const stage of group.runeStages ?? []) {
+    for (const stage of runeStages) {
       const split = splitDifficulties(stage, recordsAt(stage))
       if (split.normal.length || split.challenge.length || split.sandbox?.length) stages.push(split)
     }
