@@ -234,21 +234,31 @@ export async function updateSnapshot(snapshot, request, maxPages, pendingActivit
 function makeClient() {
   let nextRequestAt = 0
   return async (path, body, etag) => {
-    await wait(Math.max(0, nextRequestAt - Date.now()))
     const headers = { Accept: 'application/json', 'User-Agent': 'ArkRec-Exclusive-Browser/1.0 (manual snapshot)' }
     if (body) headers['Content-Type'] = 'application/json'
     if (etag) headers['If-None-Match'] = etag
     headers['Cache-Control'] = 'no-cache'
-    try {
-      const response = await fetch(ORIGIN + path, {
-        method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(50_000),
-      })
-      if (response.status === 304 && etag) return { unchanged: true, etag }
-      if (!response.ok) throw new Error('源站 HTTP ' + response.status + ' ' + path)
-      return { data: await response.json(), etag: response.headers.get('etag') }
-    } finally {
-      nextRequestAt = Date.now() + 1500
+    const timeout = path === exclusivePath ? 120_000 : 50_000
+    const canRetry = path === exclusivePath || path === openEpisodesPath
+    for (let attempt = 0; ; attempt += 1) {
+      await wait(Math.max(0, nextRequestAt - Date.now()))
+      try {
+        const response = await fetch(ORIGIN + path, {
+          method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(timeout),
+        })
+        if (response.status === 304 && etag) return { unchanged: true, etag }
+        if (!response.ok) throw new Error('HTTP ' + response.status)
+        return { data: await response.json(), etag: response.headers.get('etag') }
+      } catch (error) {
+        const transient = error.name === 'TimeoutError' || error instanceof TypeError
+        const message = '少人 Wiki ' + path + ' 请求失败：' + error.message
+        if (!canRetry || attempt > 0 || !transient) throw new Error(message, { cause: error })
+        console.warn(message + '，8 秒后重试一次')
+      } finally {
+        nextRequestAt = Date.now() + 1500
+      }
+      await wait(8000)
     }
   }
 }
