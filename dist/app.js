@@ -32,22 +32,42 @@
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   })
   const schedule = window.ARKREC_EVENT_SCHEDULE ?? []
-  const currentTime = Date.now()
-  const featuredNames = new Set(schedule.filter(event => event.noticeId && (event.end + 1) * 1000 > currentTime)
-    .map(event => normalize(event.name)))
-  const activities = data.groups.filter(group => group.story === ACTIVITY &&
-    (group.stages.length > 0 || (group.overview?.length && featuredNames.has(normalize(group.episode)))))
-  const activityYears = new Map()
-  for (const group of activities) {
-    const year = yearOf(group)
-    if (!activityYears.has(year)) activityYears.set(year, [])
-    activityYears.get(year).push(group)
-  }
-  const years = [...activityYears.keys()].sort((left, right) => right.localeCompare(left))
+  const policy = window.ARKREC_ACTIVITY_VISIBILITY ?? {}
+  const excluded = new Set((policy.excluded ?? []).map(normalize))
+  const openOnly = new Set((policy.openOnly ?? []).map(normalize))
+  const allActivities = data.groups.filter(group => group.story === ACTIVITY)
+  const byName = new Map(allActivities.map(group => [normalize(group.episode), group]))
   const mainGroups = data.groups.filter(group => group.story === MAIN)
-  const searchGroups = [...activities, ...mainGroups]
   const preferredGroup = groups => groups?.find(group => group.stages.length) ?? groups?.[0] ?? null
-  const savedGroup = data.groups.find(group => group.id === params.get('group'))
+  const windowOpen = (event, now) => event.start * 1000 <= now && now < (event.end + 1) * 1000
+  const activityYears = new Map()
+  let years
+  let searchGroups
+
+  function activityAllowed(name, now = Date.now()) {
+    const key = normalize(name)
+    return !excluded.has(key) && (!openOnly.has(key) ||
+      schedule.some(event => normalize(event.name) === key && windowOpen(event, now)))
+  }
+
+  function rebuildActivityCatalog(now = Date.now()) {
+    const featuredNames = new Set(schedule.filter(event => windowOpen(event, now) ||
+      (event.noticeId && (event.end + 1) * 1000 > now)).map(event => normalize(event.name)))
+    const activities = allActivities.filter(group => activityAllowed(group.episode, now) &&
+      (group.stages.length > 0 || (group.overview?.length && featuredNames.has(normalize(group.episode)))))
+    activityYears.clear()
+    for (const group of activities) {
+      const year = yearOf(group)
+      if (!activityYears.has(year)) activityYears.set(year, [])
+      activityYears.get(year).push(group)
+    }
+    years = [...activityYears.keys()].sort((left, right) => right.localeCompare(left))
+    searchGroups = [...activities, ...mainGroups]
+  }
+
+  rebuildActivityCatalog()
+  const savedGroup = data.groups.find(group => group.id === params.get('group') &&
+    (group.story !== ACTIVITY || activityAllowed(group.episode)))
   const savedYear = params.get('year')
   let selected = savedGroup ?? (activityYears.has(savedYear) ? null : preferredGroup(activityYears.get(years[0])))
   let pickerExpanded = !selected
@@ -66,14 +86,12 @@
 
   function saveSelection() {
     const url = new URL(location.href)
-    const selection = selected ? { group: selected.id } : { year }
+    const selection = selected ? { group: selected.id } : { year: year ?? '' }
     url.hash = new URLSearchParams(selection).toString()
     history.replaceState(null, '', url)
   }
 
   function renderActiveActivities() {
-    const byName = new Map(data.groups.filter(group => group.story === ACTIVITY)
-      .map(group => [normalize(group.episode), group]))
     const open = document.createDocumentFragment()
     const upcoming = document.createDocumentFragment()
     const shown = new Set()
@@ -84,9 +102,10 @@
     for (const { name, start, end, rerun, noticeId } of entries) {
       const group = byName.get(normalize(name))
       const future = start * 1000 > now
-      if ((!group || future) && !noticeId) continue
-      nextChange = Math.min(nextChange, (future ? start : end + 1) * 1000)
       const key = normalize(name)
+      if (excluded.has(key)) continue
+      nextChange = Math.min(nextChange, (future ? start : end + 1) * 1000)
+      if (!activityAllowed(name, now) || ((!group || future) && !noticeId)) continue
       if (shown.has(key)) continue
       shown.add(key)
 
@@ -123,7 +142,7 @@
     $('upcoming-activities').hidden = !upcoming.childElementCount
     $('active-activity-list').replaceChildren(open)
     $('upcoming-activity-list').replaceChildren(upcoming)
-    if (Number.isFinite(nextChange)) setTimeout(renderActiveActivities, Math.min(nextChange - now, 2_147_483_647))
+    if (Number.isFinite(nextChange)) setTimeout(refreshActivityViews, Math.min(nextChange - now, 2_147_483_647))
   }
 
   function renderOverview(group) {
@@ -174,7 +193,9 @@
 
   function makeStageLink(stage) {
     const link = makeElement('a', stage.operation + ' ↗', 'stage-code')
-    link.href = sourceLink + encodeURIComponent(stage.operation + '+' + stage.cn_name)
+    const url = new URL(encodeURIComponent(stage.operation + '+' + stage.cn_name), sourceLink)
+    url.searchParams.set('category', '解手流')
+    link.href = url.href
     link.target = '_blank'
     link.rel = 'noopener'
     link.title = stage.cn_name
@@ -203,7 +224,7 @@
 
   function showSelection() {
     updatePickerDisclosure()
-    for (const button of $('years').querySelectorAll('[data-year]')) {
+    for (const button of $('years').children) {
       button.setAttribute('aria-pressed', String(button.dataset.year === year))
     }
     const results = $('results')
@@ -228,10 +249,10 @@
     showSelection()
   }
 
-  function renderGroups() {
-    const input = groupSearch.value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+  function renderGroups(search = '') {
+    const input = search.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
     const query = normalize(input)
-    $('years').hidden = story !== ACTIVITY || Boolean(query)
+    if (!query) $('years').hidden = story !== ACTIVITY
     const groups = query ? searchGroups : story === ACTIVITY ? activityYears.get(year) ?? [] : mainGroups
     const matches = groups.filter(group =>
       normalize(label(group)).includes(query)
@@ -270,7 +291,9 @@
     if (!fragment.childElementCount) {
       fragment.append(makeElement('p', '没有匹配的活动、章节或关卡。', 'empty'))
     }
-    $('groups').replaceChildren(fragment)
+    const target = query ? $('search-results') : $('groups')
+    target.replaceChildren(fragment)
+    if (query) target.hidden = false
   }
 
   function stageMatches(groups, input, query) {
@@ -291,6 +314,8 @@
   }
 
   function selectGroup(group, stage, reveal = false) {
+    $('search-results').hidden = true
+    groupSearch.value = ''
     const previousYear = year
     const previousStory = story
     if (previousStory !== group.story) lastGroup.set(previousStory, selected)
@@ -298,27 +323,26 @@
     story = group.story
     if (story === ACTIVITY) year = yearOf(group)
     saveSelection()
-    if (compactPicker.matches) pickerExpanded = false
+    if (compactPicker.matches && !stage) pickerExpanded = false
     if (reveal || previousStory !== story || previousYear !== year) updatePicker()
     else showSelection()
-    if (stage) focusStage(stage)
-    else if (reveal) {
-      $('group-title').focus({ preventScroll: true })
-      $('results').scrollIntoView({ block: 'start' })
+    if (stage || reveal) {
+      focusResult(stage)
     } else if (compactPicker.matches) $('picker-toggle').focus({ preventScroll: true })
   }
 
-  function focusStage(stage) {
-    const isStage = row => row.dataset.operation === stage.operation && row.dataset.stageName === stage.cn_name
-    let row = [...$('records').rows].find(isStage)
-    if (!row) {
-      row = [...$('overview-body').rows].find(isStage)
-      if (!row) return
-      setOverviewExpanded(true)
+  function focusResult(stage) {
+    const row = stage && [...$('records').rows].find(item =>
+      item.dataset.operation === stage.operation && item.dataset.stageName === stage.cn_name
+    )
+    if (row) {
+      row.tabIndex = -1
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'nearest' })
+    } else {
+      $('group-title').focus({ preventScroll: true })
+      $('results').scrollIntoView({ block: 'start' })
     }
-    row.tabIndex = -1
-    row.focus({ preventScroll: true })
-    row.scrollIntoView({ block: 'nearest' })
   }
 
   function renderRecords() {
@@ -361,25 +385,44 @@
       if (story === nextStory) return
       lastGroup.set(story, selected)
       story = nextStory
-      selected = lastGroup.has(story) ? lastGroup.get(story) : preferredGroup(story === ACTIVITY ? activityYears.get(year) : mainGroups)
+      const remembered = lastGroup.get(story)
+      selected = lastGroup.has(story) && (!remembered || story !== ACTIVITY || activityAllowed(remembered.episode))
+        ? remembered : preferredGroup(story === ACTIVITY ? activityYears.get(year) : mainGroups)
       saveSelection()
       updatePicker()
     })
   }
-  for (const value of years) {
-    const button = makeElement('button', yearLabel(value), 'year-button')
-    button.type = 'button'
-    button.dataset.year = value
-    button.addEventListener('click', () => {
-      if (value === year) return
-      year = value
-      selected = null
-      pickerExpanded = true
-      groupSearch.value = ''
-      saveSelection()
-      updatePicker()
+  function renderYears() {
+    const buttons = years.map(value => {
+      const button = makeElement('button', yearLabel(value), 'year-button')
+      button.type = 'button'
+      button.dataset.year = value
+      button.addEventListener('click', () => selectYear(value))
+      return button
     })
-    $('years').append(button)
+    $('years').replaceChildren(...buttons)
+  }
+
+  function selectYear(value) {
+    if (value === year) return
+    year = value
+    selected = null
+    pickerExpanded = true
+    groupSearch.value = ''
+    saveSelection()
+    updatePicker()
+  }
+
+  function refreshActivityViews() {
+    rebuildActivityCatalog()
+    if (!activityYears.has(year)) year = years[0]
+    if (selected?.story === ACTIVITY && !activityAllowed(selected.episode)) {
+      selected = preferredGroup(activityYears.get(year))
+      saveSelection()
+    }
+    renderYears()
+    updatePicker()
+    renderActiveActivities()
   }
   compactPicker.addEventListener('change', updatePickerDisclosure)
   $('picker-toggle').addEventListener('click', () => {
@@ -387,7 +430,35 @@
     updatePickerDisclosure()
   })
   stepsToggle.addEventListener('click', () => setOverviewExpanded(overview.hidden))
-  groupSearch.addEventListener('input', renderGroups)
+  const searchResults = $('search-results')
+  function showSearchResults() {
+    if (normalize(groupSearch.value.trim())) renderGroups(groupSearch.value)
+    else searchResults.hidden = true
+  }
+  groupSearch.addEventListener('input', showSearchResults)
+  groupSearch.addEventListener('focus', showSearchResults)
+  const searchBox = groupSearch.closest('.header-search')
+  searchBox.addEventListener('focusout', event => {
+    if (!searchBox.contains(event.relatedTarget)) searchResults.hidden = true
+  })
+  document.addEventListener('pointerdown', event => {
+    if (!searchBox.contains(event.target)) searchResults.hidden = true
+  })
+  searchBox.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      groupSearch.focus()
+      searchResults.hidden = true
+    } else if (event.target === groupSearch && !event.isComposing && !searchResults.hidden) {
+      const first = searchResults.querySelector('button')
+      if (first && ['ArrowDown', 'Enter'].includes(event.key)) {
+        event.preventDefault()
+        if (event.key === 'Enter') first.click()
+        else first.focus()
+      }
+    }
+  })
+  if (params.has('group') && !savedGroup) saveSelection()
+  renderYears()
   updatePicker()
   renderActiveActivities()
 })()

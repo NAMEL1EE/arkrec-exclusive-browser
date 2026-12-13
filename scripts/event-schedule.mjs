@@ -5,6 +5,12 @@ import { parseArgs } from 'node:util'
 const clientSource = 'https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/activity_table.json'
 const officialNews = 'https://ak.hypergryph.com/news'
 const output = new URL('../dist/event-schedule.js', import.meta.url)
+const policyFile = new URL('../dist/activity-visibility.js', import.meta.url)
+const policyPrefix = 'window.ARKREC_ACTIVITY_VISIBILITY = '
+const policyText = await readFile(policyFile, 'utf8')
+if (!policyText.startsWith(policyPrefix)) throw new Error('活动显示规则格式无效')
+const policy = JSON.parse(policyText.slice(policyPrefix.length))
+const openOnly = new Set(policy.openOnly)
 const prefix = 'window.ARKREC_EVENT_SCHEDULE = '
 const { values: args } = parseArgs({ options: { client: { type: 'string' }, 'news-dir': { type: 'string' } } })
 const now = Math.floor(Date.now() / 1000)
@@ -61,13 +67,16 @@ function readRange(text, publishedAt) {
   return start < end && end - start < 45 * 86400 ? { start, end } : null
 }
 
-function noticeWindow(html, publishedAt) {
+function noticeParagraphs(html) {
   const body = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-  const lines = [...body.matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/gi)].map(([, text]) => text
+  return [...body.matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/gi)].map(([, text]) => text
     .replace(/<[^>]*>/g, ' ')
     .replace(/&(?:nbsp|#160);/gi, ' ')
     .replace(/&(?:ndash|mdash);/gi, '-')
     .replace(/\s+/g, ' ').trim()).filter(Boolean)
+}
+
+function noticeWindow(lines, publishedAt) {
   const heading = lines.findIndex(line => /^(?:活动)?关卡(?:(?:开启|开放)时间|将进行分段式(?:开启|开放))\s*[:：]/.test(line))
   const first = heading < 0 ? lines.find(line => /^活动时间\s*[:：]/.test(line)) : lines[heading]
   if (!first) return null
@@ -98,6 +107,9 @@ async function readClientSchedule() {
   const stages = rows.filter(row => row?.hasStage === true && typeof row.name === 'string' && row.name.trim()
     && Number.isSafeInteger(row.startTime) && Number.isSafeInteger(row.endTime) && row.startTime < row.endTime)
   if (!stages.length) throw new Error('活动日程没有有效的关卡开放记录')
+  for (const row of stages) {
+    if (row.type === 'MINISTORY') openOnly.add(row.name)
+  }
   return stages.map(row => ({ name: row.name, start: row.startTime, end: row.endTime, rerun: row.isReplicate === true }))
 }
 
@@ -116,8 +128,12 @@ for (const { cid, title, displayTime } of candidates) {
     const [, name, kind] = title.match(eventTitle)
     const html = await newsPage(cid)
     if (!/(?:活动|作战)关卡/.test(html)) return null
-    const window = noticeWindow(html, displayTime)
-    return window && { name, ...window, rerun: kind.endsWith('复刻'), noticeId: cid }
+    const lines = noticeParagraphs(html)
+    const window = noticeWindow(lines, displayTime)
+    if (!window) return null
+    const intro = lines.find(line => line.includes(name) && /^(?:一、|[【〖])/.test(line)) ?? ''
+    if (/故事集|联动|明日方舟\s*[×✕]/.test(title + ' ' + intro)) openOnly.add(name)
+    return { name, ...window, rerun: kind.endsWith('复刻'), noticeId: cid }
   }, null)
   if (event && event.end >= now) announced.push(event)
 }
@@ -128,10 +144,14 @@ const overlaps = (a, b) => a.rerun === b.rerun && eventName(a.name) === eventNam
 const schedule = [...announced, ...client.filter(row => !announced.some(event => overlaps(row, event)))]
   .filter(event => event.end >= now)
   .sort((a, b) => b.start - a.start || a.name.localeCompare(b.name, 'zh-CN'))
-const updated = prefix + JSON.stringify(schedule) + '\n'
-if (updated !== previousText) {
-  const temp = new URL('../dist/event-schedule.js.tmp', import.meta.url)
-  await writeFile(temp, updated, 'utf8')
-  await rename(temp, output)
+async function writeIfChanged(file, previousContent, content) {
+  if (content === previousContent) return
+  const temporaryFile = new URL(file.href + '.tmp')
+  await writeFile(temporaryFile, content, 'utf8')
+  await rename(temporaryFile, file)
 }
+
+const updatedPolicy = policyPrefix + JSON.stringify({ ...policy, openOnly: [...openOnly] }, null, 2) + '\n'
+await writeIfChanged(policyFile, policyText, updatedPolicy)
+await writeIfChanged(output, previousText, prefix + JSON.stringify(schedule) + '\n')
 console.log('已同步 ' + schedule.length + ' 项活动关卡日程，其中 ' + announced.length + ' 项来自官网活动公告')

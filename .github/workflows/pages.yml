@@ -59,7 +59,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/snapshot.js data/flow-records.json dist/event-schedule.js
+          git add dist/snapshot.js data/flow-records.json dist/event-schedule.js dist/activity-visibility.js
           if ! git diff --cached --quiet; then
             git commit -m "更新解手流独享数据和活动日程"
             git push origin HEAD:main
@@ -96,10 +96,12 @@ jobs:
           const version = file => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16)
           const hash = version('dist/snapshot.js')
           const scheduleHash = version('dist/event-schedule.js')
+          const visibilityHash = version('dist/activity-visibility.js')
           for (const file of ['dist/index.html', 'dist/trends.html']) {
             const html = readFileSync(file, 'utf8')
               .replace('src="./snapshot.js"', 'src="./snapshot.js?v=' + hash + '"')
               .replace('src="./event-schedule.js"', 'src="./event-schedule.js?v=' + scheduleHash + '"')
+              .replace('src="./activity-visibility.js"', 'src="./activity-visibility.js?v=' + visibilityHash + '"')
               .replace('href="./index.html"', 'href="./index.html?v=' + hash + '"')
             writeFileSync(file, html)
           }
