@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="按活动和主线章节查看明日方舟少人 Wiki 的解手流独享纪录。">
+  <title>活动排版样例 · 解手独享速查</title>
+  <link rel="icon" type="image/png" sizes="285x345" href="./site-icon.png?v=da292383">
+  <link rel="stylesheet" href="./browse.css?v=kv-20261213">
+  <script defer src="./snapshot.js"></script>
+  <script defer src="./event-schedule.js"></script>
+  <script defer src="./sample-schedule.js"></script>
+  <script defer src="./activity-visibility.js"></script>
+  <script defer src="./site-config.js"></script>
+  <script defer src="./kv.js?v=kv-20261213"></script>
+  <script defer src="./app.js?v=kv-20261213"></script>
+  <script defer src="./back-to-top.js"></script>
+</head>
+<body class="browse-page">
+  <header class="header">
+    <div class="shell header-inner">
+      <h1 class="brand"><img class="brand-mark" src="./site-icon.png?v=da292383" width="38" height="38" alt=""><span>活动排版示例</span></h1>
+      <nav class="header-links" aria-label="站点导航">
+        <div class="header-search" role="search">
+          <span class="icon search-icon" aria-hidden="true"></span>
+          <input id="group-search" type="search" aria-controls="search-results" aria-label="搜索活动、主线或关卡" autocomplete="off" placeholder="搜索关卡、活动或主线">
+          <div class="search-results" id="search-results" aria-label="搜索结果" hidden></div>
+        </div>
+        <div class="refresh-controls" hidden tabindex="0" role="group" aria-label="数据更新" aria-describedby="snapshot refresh-status">
+          <button class="refresh-button" id="refresh-button" type="button" disabled aria-describedby="snapshot refresh-status">更新数据</button>
+          <div class="refresh-details">
+            <p class="snapshot" id="snapshot"></p>
+            <p class="refresh-status" id="refresh-status" role="status">正在检查更新服务…</p>
+            <a class="refresh-run" id="refresh-run" target="_blank" rel="noopener" hidden>查看更新进度 ↗</a>
+          </div>
+        </div>
+        <a class="wiki-link" href="https://wiki.arkrec.com/exclusive-records?cat=%E8%A7%A3%E6%89%8B%E6%B5%81" target="_blank" rel="noopener">少人 Wiki<span class="external-arrow" aria-hidden="true"></span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell main">
+    <p style="margin-bottom:14px">此页使用示例日程，实际开放时间请看<a href="./">速查首页</a>。</p>
+    <div class="layout" id="layout" hidden>
+      <aside class="activity-windows" aria-label="活动开放日程">
+        <section class="active-activities" id="active-activities" aria-label="正在开放" hidden>
+          <div class="active-activity-list" id="active-activity-list"></div>
+        </section>
+        <section class="active-activities upcoming-activities" id="upcoming-activities" aria-label="即将开放" hidden>
+          <div class="active-activity-list" id="upcoming-activity-list"></div>
+        </section>
+      </aside>
+      <section class="picker" aria-label="查询活动或主线章节">
+        <button class="picker-toggle" id="picker-toggle" type="button" aria-controls="picker-body" aria-expanded="false">
+          <span id="picker-current">选择活动</span><span class="picker-action" id="picker-action">切换 ▾</span>
+        </button>
+        <div id="picker-body">
+          <div class="picker-nav">
+            <div class="tabs" role="group" aria-label="选择分类">
+              <button type="button" data-story="活动关卡" aria-pressed="true">活动</button>
+              <button type="button" data-story="主线关卡" aria-pressed="false">主线</button>
+            </div>
+            <div class="years" id="years" role="group" aria-label="选择活动年份"></div>
+          </div>
+          <div class="picker-content">
+            <div class="groups" id="groups"></div>
+          </div>
+        </div>
+      </section>
+      <p class="selection-prompt" id="selection-prompt" role="status" hidden></p>
+      <section class="results" id="results" aria-labelledby="group-title">
+        <div class="result-head">
+          <div class="result-name">
+            <div class="result-title">
+              <h2 id="group-title" tabindex="-1"></h2>
+              <button class="steps-toggle" id="steps-toggle" type="button" aria-expanded="false" aria-controls="group-steps" hidden><span class="grid-icon" aria-hidden="true"></span>步数速查</button>
+            </div>
+          </div>
+          <div class="total"><strong id="total"></strong><span>独享关卡</span></div>
+        </div>
+        <div class="table-wrap overview-wrap" id="group-steps" role="region" aria-label="关卡步数速查" tabindex="0" hidden>
+          <table>
+            <thead><tr id="overview-head"></tr></thead>
+            <tbody id="overview-body"></tbody>
+          </table>
+        </div>
+        <div class="table-wrap" id="table-wrap">
+          <table>
+            <thead><tr><th scope="col">关卡</th><th scope="col" data-mode="normal">普通独享</th><th scope="col" data-mode="challenge">突袭独享</th><th scope="col" data-mode="sandbox" hidden>沙盘 2 级<span class="wide-suffix">独享</span></th><th scope="col" class="note-head">备注</th></tr></thead>
+            <tbody id="records"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="empty" hidden>该活动或章节暂无解手流独享。</p>
+      </section>
+    </div>
+    <p class="empty" id="error" hidden>无法读取独享快照。请检查网页文件是否完整。</p>
+  </main>
+  <noscript><p class="shell empty">请启用 JavaScript 查看独享快照。</p></noscript>
+  <button type="button" class="back-to-top" id="back-to-top" aria-label="回到顶部" title="回到顶部" hidden></button>
+</body>
+</html>

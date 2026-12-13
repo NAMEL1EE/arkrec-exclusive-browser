@@ -1,5 +1,6 @@
+import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import { mkdir, readFile, readdir } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -34,7 +35,15 @@ for (const name of migrations) {
 }
 
 const limits = new Map()
+// The private key lives outside dist. It is never served by this preview.
+const keyFile = new URL('KV-admin-key.txt', dataDir)
+try {
+  await writeFile(keyFile, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 })
+} catch (error) {
+  if (error.code !== 'EEXIST') throw error
+}
 const env = {
+  ARTWORK_ADMIN_SHA256: createHash('sha256').update((await readFile(keyFile, 'utf8')).trim()).digest('hex'),
   REFRESH_PREVIEW: true,
   NOTES_DB: {
     prepare(sql) {
@@ -68,7 +77,7 @@ const server = createServer(async (inbound, outgoing) => {
       return
     }
 
-    if (['/api/notes', '/api/refresh'].includes(url.pathname)) {
+    if (['/api/notes', '/api/refresh', '/api/artwork'].includes(url.pathname)) {
       const requestOptions = { method: inbound.method, headers: inbound.headers }
       if (inbound.method === 'POST') {
         requestOptions.body = Readable.toWeb(inbound)
@@ -81,6 +90,7 @@ const server = createServer(async (inbound, outgoing) => {
       return
     }
 
+    if (url.pathname === '/admin.html') outgoing.setHeader('X-Frame-Options','DENY')
     const filename = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
     if (!/^[\w-]+\.(html|js|css|png|jpg)$/.test(filename) || !['GET', 'HEAD'].includes(inbound.method)) {
       outgoing.writeHead(404).end()

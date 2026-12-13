@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS artwork_positions (
+  art TEXT NOT NULL, layout TEXT NOT NULL,
+  x INTEGER NOT NULL, y INTEGER NOT NULL, zoom INTEGER NOT NULL,
+  PRIMARY KEY (art, layout)
+);

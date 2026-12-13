@@ -21,11 +21,10 @@
   })
   const formatYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' })
   const sourceLink = 'https://wiki.arkrec.com/operation/'
-  const label = group => group.chapter === null ? group.episode : '第 ' + group.chapter + ' 章 · ' + group.episode
+  const label = group => group.chapter === null ? group.episode : '第 ' + group.chapter + ' 章 ' + group.episode
   const eventCode = group => group.story === ACTIVITY
     ? group.eventCode ?? group.stages.map(stage => stage.operation.match(/^([A-Z]{2})-/)?.[1]).find(Boolean)
     : null
-  const displayLabel = group => [eventCode(group), label(group)].filter(Boolean).join(' ')
   const yearOf = group => Number.isFinite(Date.parse(group.release)) ? formatYear.format(new Date(group.release)) : ''
   const yearLabel = year => year ? year + ' 年' : '年份待定'
   const formatDeadline = new Intl.DateTimeFormat('zh-CN', {
@@ -84,12 +83,26 @@
     return element
   }
 
+  function appendGroupName(container, group) {
+    if (group.chapter !== null) {
+      const prefix = makeElement('span', '第 ', 'chapter-prefix')
+      prefix.append(makeElement('span', String(group.chapter), 'chapter-number'), ' 章')
+      container.append(prefix, ' ')
+    } else {
+      const code = eventCode(group)
+      if (code) container.append(makeElement('span', code, 'event-code'))
+    }
+    container.append(makeElement('span', group.episode, 'episode-name'))
+  }
+
   function saveSelection() {
     const url = new URL(location.href)
     const selection = selected ? { group: selected.id } : { year: year ?? '' }
     url.hash = new URLSearchParams(selection).toString()
     history.replaceState(null, '', url)
   }
+
+  ArkArtwork.load()
 
   function renderActiveActivities() {
     const open = document.createDocumentFragment()
@@ -123,12 +136,15 @@
       const episode = group?.episode ?? name
       title.append(makeElement('strong', episode + (rerun && !episode.endsWith('复刻') ? '·复刻' : '')))
       const time = (future ? start : end) * 1000
-      const date = makeElement('time', (future ? '关卡预计开放 ' : '关卡开放至 ') + formatDeadline.format(time), 'active-activity-deadline')
+      const status = makeElement('span', future ? '即将开放' : '正在开放', 'event-status')
+      const date = makeElement('time', formatDeadline.format(time), 'active-activity-deadline')
+      date.append(makeElement('span', future ? ' 开放' : ' 结束', 'deadline-action'))
+      date.title = date.textContent
       date.dateTime = new Date(time).toISOString()
-      const arrow = makeElement('span', group ? '→' : '↗', 'active-activity-arrow')
       if (!group) link.setAttribute('aria-label', episode + ' 官方公告')
-      arrow.setAttribute('aria-hidden', 'true')
-      link.append(title, date, arrow)
+      link.dataset.episode = episode
+      ArkArtwork.attach(link, episode)
+      link.append(status, title, date)
       if (group) link.addEventListener('click', event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
         event.preventDefault()
@@ -138,6 +154,8 @@
       const list = future ? upcoming : open
       list.append(link)
     }
+    const windows = document.querySelector('.activity-windows')
+    windows.dataset.count = String(open.childElementCount + upcoming.childElementCount)
     $('active-activities').hidden = !open.childElementCount
     $('upcoming-activities').hidden = !upcoming.childElementCount
     $('active-activity-list').replaceChildren(open)
@@ -192,7 +210,10 @@
   }
 
   function makeStageLink(stage) {
-    const link = makeElement('a', stage.operation + ' ↗', 'stage-code')
+    const link = makeElement('a', stage.operation, 'stage-code')
+    const arrow = makeElement('span', '', 'external-arrow')
+    arrow.setAttribute('aria-hidden', 'true')
+    link.append(arrow)
     const url = new URL(encodeURIComponent(stage.operation + '+' + stage.cn_name), sourceLink)
     url.searchParams.set('category', '解手流')
     link.href = url.href
@@ -218,7 +239,7 @@
     const toggle = $('picker-toggle')
     body.hidden = compactPicker.matches && !pickerExpanded
     toggle.setAttribute('aria-expanded', String(!body.hidden))
-    $('picker-current').textContent = selected ? displayLabel(selected) : story === ACTIVITY ? '选择活动' : '选择主线章节'
+    $('picker-current').textContent = story === ACTIVITY ? yearLabel(year) + '活动' : '主线章节'
     $('picker-action').textContent = body.hidden ? '切换 ▾' : '收起 ▴'
   }
 
@@ -268,9 +289,7 @@
       const count = makeElement('span', String(group.stages.length), 'group-count')
       count.setAttribute('aria-label', group.stages.length + ' 个独享关卡')
       const name = makeElement('span', '', 'group-label')
-      const code = eventCode(group)
-      if (code) name.append(makeElement('span', code, 'event-code'))
-      name.append(makeElement('span', label(group)))
+      appendGroupName(name, group)
       button.append(name, count)
       button.addEventListener('click', () => selectGroup(group, null, Boolean(query)))
       fragment.append(button)
@@ -282,8 +301,10 @@
         button.type = 'button'
         const name = makeElement('span', '', 'group-label')
         name.append(makeElement('span', stage.operation, 'event-code'), makeElement('span', stage.cn_name))
-        const location = group.story === ACTIVITY ? group.episode + ' · ' + yearLabel(yearOf(group)) : label(group)
-        button.append(name, makeElement('span', location, 'stage-location'))
+        const location = makeElement('span', '', 'stage-location')
+        if (group.story === ACTIVITY) location.textContent = group.episode + ' · ' + yearLabel(yearOf(group))
+        else appendGroupName(location, group)
+        button.append(name, location)
         button.addEventListener('click', () => selectGroup(group, stage))
         fragment.append(button)
       }
@@ -346,8 +367,9 @@
   }
 
   function renderRecords() {
-    $('group-type').textContent = selected.story
-    $('group-title').textContent = displayLabel(selected)
+    const title = $('group-title')
+    title.replaceChildren()
+    appendGroupName(title, selected)
     $('total').textContent = selected.stages.length
     const hasSandbox = selected.runeStages?.length || selected.stages.some(stage => stage.sandbox?.length)
     const modes = Object.keys(modeNames).filter(mode => mode !== 'sandbox' || hasSandbox)
@@ -361,16 +383,23 @@
       const note = makeElement('a', '备注', 'stage-note')
       note.href = './notes.html?' + new URLSearchParams({ group: selected.id, operation: stage.operation, name: stage.cn_name })
       note.setAttribute('aria-label', stage.operation + ' 备注')
-      heading.append(link, note)
+      heading.append(link)
       row.append(heading)
       for (const mode of modes) {
         const cell = document.createElement('td')
         cell.dataset.mode = mode
         const entries = stage[mode] ?? []
         if (!entries.length) cell.append(makeElement('span', '—', 'no-operator'))
-        for (const operator of entries) cell.append(makeElement('span', operator, 'chip'))
+        if (entries.length) {
+          const list = makeElement('div', '', 'operator-list')
+          for (const operator of entries) list.append(makeElement('span', operator, 'chip'))
+          cell.append(list)
+        }
         row.append(cell)
       }
+      const notes = makeElement('td', '', 'note-cell')
+      notes.append(note)
+      row.append(notes)
       fragment.append(row)
     }
     $('records').replaceChildren(fragment)
@@ -431,8 +460,10 @@
   })
   stepsToggle.addEventListener('click', () => setOverviewExpanded(overview.hidden))
   const searchResults = $('search-results')
+  // Navigation only. The management page still verifies the private key on the server.
+  const isAdminShortcut = () => groupSearch.value.trim() === 'admin@dfeilws'
   function showSearchResults() {
-    if (normalize(groupSearch.value.trim())) renderGroups(groupSearch.value)
+    if (!isAdminShortcut() && normalize(groupSearch.value.trim())) renderGroups(groupSearch.value)
     else searchResults.hidden = true
   }
   groupSearch.addEventListener('input', showSearchResults)
@@ -448,6 +479,11 @@
     if (event.key === 'Escape') {
       groupSearch.focus()
       searchResults.hidden = true
+    } else if (event.target === groupSearch && !event.isComposing && event.key === 'Enter' && isAdminShortcut()) {
+      event.preventDefault()
+      groupSearch.value = ''
+      searchResults.hidden = true
+      location.assign('./admin.html')
     } else if (event.target === groupSearch && !event.isComposing && !searchResults.hidden) {
       const first = searchResults.querySelector('button')
       if (first && ['ArrowDown', 'Enter'].includes(event.key)) {

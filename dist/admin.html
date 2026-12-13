@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>活动图取景 · 解手独享速查</title>
+  <link rel="icon" href="./site-icon.png">
+  <link rel="stylesheet" href="./browse.css?v=kv-20261213">
+  <link rel="stylesheet" href="./admin.css?v=kv-20261213">
+  <script defer src="./site-config.js"></script>
+  <script defer src="./kv.js?v=kv-20261213"></script>
+  <script defer src="./admin.js?v=kv-20261213"></script>
+</head>
+<body class="studio">
+<header class="header">
+  <div class="shell header-inner">
+    <a class="brand" href="./"><img class="brand-mark" src="./site-icon.png" width="38" height="38" alt="">解手独享速查</a>
+    <nav><a href="./" target="_blank" rel="noopener">查看首页 ↗</a><button id="logout" hidden>退出管理</button></nav>
+  </div>
+</header>
+<main class="shell">
+  <form id="login" class="panel" autocomplete="off">
+    <h1>活动图管理</h1>
+    <p>使用专用密钥进入。关闭或刷新页面后需重新验证。</p>
+    <label for="key">管理密钥</label>
+    <input id="key" type="password" autofocus autocomplete="off" required spellcheck="false" placeholder="粘贴密钥，或选择本机密钥文件">
+    <div class="row">
+      <button type="button" id="pick">选择密钥文件</button>
+      <input id="file" type="file" accept=".txt" hidden>
+      <button class="primary" type="submit">进入管理</button>
+    </div>
+    <p id="login-error" role="alert"></p>
+  </form>
+  <section id="editor" hidden>
+    <div class="row title">
+      <div><h1>活动图取景</h1><p>拖动图片调整位置，滚动鼠标滚轮缩放。每种布局独立保存。</p></div>
+      <select id="activity" aria-label="选择活动"></select>
+    </div>
+    <div class="panel">
+      <div class="row toolbar"><div id="modes" role="group" aria-label="选择布局"></div><span id="size"></span></div>
+      <div id="stage">
+        <div id="canvas">
+          <div id="example" class="active-activity-link" tabindex="0" role="group" aria-label="拖动横幅或用方向键调整位置">
+            <span class="event-status" id="state"></span>
+            <span class="group-label"><span class="event-code" id="code"></span><strong id="name"></strong></span>
+            <time class="active-activity-deadline"><span id="date"></span><span class="deadline-action" id="verb"></span></time>
+          </div>
+        </div>
+      </div>
+      <fieldset id="adjust" disabled>
+        <div class="sliders">
+          <label>水平位置 <output id="x-value" for="x"></output><input id="x" type="range" min="0" max="1000"></label>
+          <label>垂直位置 <output id="y-value" for="y"></output><input id="y" type="range" min="0" max="1000"></label>
+          <label>缩放 <output id="zoom-value" for="zoom"></output><input id="zoom" type="range" min="100" max="250"></label>
+        </div>
+        <div class="row actions">
+          <button id="reset">恢复默认</button><button id="undo" disabled>撤销调整</button>
+          <span id="status" role="status"></span><button id="save" class="primary" disabled>保存当前布局</button>
+        </div>
+      </fieldset>
+    </div>
+    <div class="row foot"><span>预览使用示例日期，调整只影响图片位置和大小。</span><a href="./sample.html?events=3" target="_blank" rel="noopener">查看三卡示例 ↗</a></div>
+  </section>
+</main>
+</body>
+</html>

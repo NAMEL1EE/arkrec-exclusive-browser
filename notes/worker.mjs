@@ -1,3 +1,4 @@
+import { artwork } from './artwork.mjs'
 import { handleRefresh } from './refresh.mjs'
 
 const PAGE_SIZE = 30
@@ -44,18 +45,20 @@ export default {
     const origin = request.headers.get('Origin')
     const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' })
     const reply = (data, status = 200) => Response.json(data, { status, headers })
-    if (url.pathname !== NOTE_PATH && url.pathname !== REFRESH_PATH) return reply({ error: '接口不存在。' }, 404)
+    const kv = url.pathname === '/api/artwork'
+    if (!kv && url.pathname !== NOTE_PATH && url.pathname !== REFRESH_PATH) return reply({ error: '接口不存在。' }, 404)
     if (origin && origin !== env.PAGES_ORIGIN && origin !== url.origin) return reply({ error: '站点来源不匹配。' }, 403)
     if (origin) headers.set('Access-Control-Allow-Origin', origin)
 
     if (request.method === 'OPTIONS') {
       headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-      headers.set('Access-Control-Allow-Headers', 'Content-Type')
+      headers.set('Access-Control-Allow-Headers', kv ? 'Content-Type, Authorization' : 'Content-Type')
       headers.set('Access-Control-Max-Age', '600')
       return new Response(null, { status: 204, headers })
     }
 
     try {
+      if (kv) return await artwork(request, env, reply, readJson)
       if (url.pathname === REFRESH_PATH) return await handleRefresh(request, env, headers, reply)
       if (request.method === 'GET') {
         const stage = url.searchParams.get('stage')
@@ -111,7 +114,7 @@ export default {
       headers.set('Allow', 'GET, POST, OPTIONS')
       return reply({ error: '请求方式不支持。' }, 405)
     } catch (error) {
-      const feature = url.pathname === REFRESH_PATH ? '更新' : '备注'
+      const feature = kv ? '图片设置' : url.pathname === REFRESH_PATH ? '更新' : '备注'
       console.error('storage', url.pathname, error?.name)
       return reply({ error: feature + '服务暂时不可用，请稍后再试。' }, 503)
     }
