@@ -9,7 +9,6 @@
   const card = $('example')
   let key = '', art, current, drag, dirty = false, restoring = false, busy = false
   let mode = matchMedia('(max-width:760px)').matches ? 'compact' : 'triple'
-  const clamp = n => Math.round(Math.min(1000,Math.max(0,n)))
   function message(text, error = false) {
     $('status').textContent = text
     $('status').dataset.error = error
@@ -47,13 +46,18 @@
     const value = kv.frame(card, art, options)
     if (!value) return
     current = value
-    for (const name of ['x','y','zoom']) {
-      const n = name === 'zoom' ? value.zoom : 1000 - value[name]
-      $(name).value = n
-      $(name+'-value').textContent = (name === 'zoom' ? n : n/10) + '%'
+    for (const n of ['x','y']) {
+      const dist = n === 'x' ? value.dx : value.dy
+      const span = n === 'x' ? value.w : value.h
+      const pos = (dist + .7*span - kv.travel(value[n],dist,span)) / (dist + 1.4*span)
+      $(n).value = Math.round(pos * 1000)
+      $(n+'-value').textContent = Math.round(pos*1000)/10 + '%'
     }
-    $('y').disabled = value.dy < 1
-    if ($('y').disabled) $('y-value').textContent = '放大后可调'
+    $('zoom').value = value.zoom
+    $('zoom-value').textContent = value.zoom + '%'
+    $('rotation').value = value.rotation
+    $('rotation-value').textContent = value.rotation + '°'
+    $('level').disabled = !value.rotation
   }
   function choose(next) {
     mode = next
@@ -72,9 +76,8 @@
     $('activity').value = art.id
     $('adjust').disabled = true
     card.querySelector('img')?.remove()
-    card.style.removeProperty('--art')
     card.style.removeProperty('--tone')
-    const future = art.id === 'ur'
+    const future = art.code === 'UR'
     $('canvas').classList.toggle('upcoming-activities',future)
     $('state').textContent = future ? '即将开放' : '正在开放'
     $('date').textContent = future ? '12/16 04:00' : art.id === 'tl' ? '12/19 03:59' : '12/16 03:59'
@@ -103,25 +106,35 @@
     $('modes').append(button)
   }
 
+
   function move(start, dx, dy) {
-    const x = start.dx > 0 ? clamp(start.x - dx / start.dx * 1000) : start.x
-    const y = start.dy > 0 ? clamp(start.y - dy / start.dy * 1000) : start.y
+    // Convert a screen-space drag to the rotated image's local axes.
+    const angle = start.rotation * Math.PI / 180
+    const c = Math.cos(angle), s = Math.sin(angle)
+    const x = kv.encode(kv.travel(start.x,start.dx,start.w) - dx*c - dy*s, start.dx, start.w)
+    const y = kv.encode(kv.travel(start.y,start.dy,start.h) + dx*s - dy*c, start.dy, start.h)
     if (x === current.x && y === current.y) return
-    paint({x,y,zoom:start.zoom})
+    paint({...start,x,y})
     setDirty(true)
   }
   function zoom(z) {
     const next = Math.max(100,Math.min(250,z))
     if (next === current.zoom) return
-    const img = card.querySelector('img')
     const factor = next/current.zoom
-    const left = parseFloat(img.style.left)*factor + card.clientWidth*(1-factor)/2
-    const top = parseFloat(img.style.top)*factor + card.clientHeight*(1-factor)/2
-    const {dx,dy,pad} = kv.frame(card,art,{zoom:next})
-    paint({zoom:next, x:clamp((pad-left)/dx*1000),
-      y:dy > .01 ? clamp((-top-parseFloat(img.style.height)*art.top)/dy*1000) : 500})
+    const left = current.left*factor + current.w*(1-factor)/2
+    const top = current.top*factor + current.h*(1-factor)/2
+    const {dx,dy,pad,height} = kv.frame(card,art,{zoom:next})
+    paint({zoom:next,rotation:current.rotation,
+      x:kv.encode(pad-left,dx,current.w), y:kv.encode(-top-height*art.top,dy,current.h)})
     setDirty(true)
   }
+  function rotate(rotation) {
+    if (rotation === current.rotation) return
+    paint({...current,rotation})
+    setDirty(true)
+  }
+  $('rotation').oninput = () => rotate(Number($('rotation').value))
+  $('level').onclick = () => rotate(0)
   card.onpointerdown = e => {
     if (busy || !current || !e.isPrimary || e.button !== 0) return
     card.setPointerCapture(e.pointerId)
@@ -145,7 +158,10 @@
     move(current,...delta.map(n=>n*(e.shiftKey?10:1)))
   }
   for (const n of ['x','y']) $(n).oninput = () => {
-    paint({...current,[n]:1000-Number($(n).value)})
+    const dist = n === 'x' ? current.dx : current.dy
+    const span = n === 'x' ? current.w : current.h
+    const offset = dist + .7*span - Number($(n).value)/1000 * (dist + 1.4*span)
+    paint({...current,[n]:kv.encode(offset,dist,span)})
     setDirty(true)
   }
   $('zoom').oninput = () => zoom(Number($('zoom').value))
@@ -155,9 +171,9 @@
     if (busy || !dirty) return
     busy = $('adjust').disabled = true
     message('正在保存…')
-    const {x,y,zoom} = current
+    const {x,y,zoom,rotation} = current
     try {
-      await request({action:restoring?'reset':'save', art:art.id, layout:mode,x,y,zoom})
+      await request({action:restoring?'reset':'save', art:art.id, layout:mode,x,y,zoom,rotation})
       choose(mode)
       message('已保存 · ' + layouts[mode][0])
     } catch (e) {

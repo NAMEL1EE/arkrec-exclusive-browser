@@ -30,14 +30,18 @@
 }
 #canvas {position:relative}
 #example {position:absolute;top:0;left:0;transform-origin:top left;cursor:grab;touch-action:none;user-select:none;min-height:0;box-shadow:0 5px 20px #14325221}
-/* Keep the blurred overlay inside the two left corners at every preview scale. */
-#example::after {border-radius:var(--radius) 0 0 var(--radius)}
 #example:active {cursor:grabbing}
 #adjust {margin:0;border:0;padding:24px;min-width:0}
-.sliders {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px}
+.sliders {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.rotation-control {display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+.rotation-control input {grid-column:1/-1}
+.studio .panel #level {padding:0 6px;font-size:12px;line-height:19px;color:var(--selected-text)}
+@media (min-width:761px) and (max-width:940px) {
+  .sliders {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .sliders label {font-weight:600;font-size:14px}
 .sliders output {float:right;color:var(--selected-text);font-weight:500}
-.sliders input {width:100%;margin:13px 0 0;accent-color:#406fa6;cursor:pointer;display:block}
+.sliders input {min-width:0;width:100%;margin:13px 0 0;accent-color:#406fa6;cursor:pointer;display:block}
 .studio .actions {border-top:1px solid var(--edge);padding-top:20px;margin-top:25px;justify-content:flex-start}
 #status {margin-left:auto}
 .foot {padding:14px 2px 30px}
@@ -54,7 +58,7 @@
   #modes button:nth-child(n+4) {grid-column:span 3}
   #modes button,.studio .panel button {font-size:13px;padding:7px 9px}
   #stage {min-height:172px;padding:18px 8px}
-  .sliders {grid-template-columns:1fr;gap:16px}
+  .sliders {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .sliders input {height:21px;margin-top:5px}
   .studio .actions {gap:7px;margin-top:16px;padding-top:12px}
   #status {order:1;width:100%;min-height:18px}
@@ -64,3 +68,5 @@
   .studio nav a {display:none}
   .studio .panel button {font-size:12px;padding:7px}
 }
+
+@media(max-width:370px){.sliders {grid-template-columns:1fr;gap:12px}}

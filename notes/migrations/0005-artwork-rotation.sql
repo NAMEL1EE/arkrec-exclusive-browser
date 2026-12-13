@@ -1,0 +1,1 @@
+ALTER TABLE artwork_positions ADD COLUMN rotation REAL NOT NULL DEFAULT 0;

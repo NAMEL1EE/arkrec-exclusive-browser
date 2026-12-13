@@ -7,11 +7,11 @@
   <meta name="referrer" content="no-referrer">
   <title>活动图取景 · 解手独享速查</title>
   <link rel="icon" href="./site-icon.png">
-  <link rel="stylesheet" href="./browse.css?v=kv-20261213">
-  <link rel="stylesheet" href="./admin.css?v=kv-20261213">
+  <link rel="stylesheet" href="./browse.css?v=soft-fade-1">
+  <link rel="stylesheet" href="./admin.css?v=soft-fade-1">
   <script defer src="./site-config.js"></script>
-  <script defer src="./kv.js?v=kv-20261213"></script>
-  <script defer src="./admin.js?v=kv-20261213"></script>
+  <script defer src="./kv.js?v=ur4k-rotation-1"></script>
+  <script defer src="./admin.js?v=ur4k-rotation-1"></script>
 </head>
 <body class="studio">
 <header class="header">
@@ -35,7 +35,7 @@
   </form>
   <section id="editor" hidden>
     <div class="row title">
-      <div><h1>活动图取景</h1><p>拖动图片调整位置，滚动鼠标滚轮缩放。每种布局独立保存。</p></div>
+      <div><h1>活动图取景</h1><p>拖动图片，滚轮缩放。旋转时以画框中心为轴，空白处自动补色。每种布局独立保存。</p></div>
       <select id="activity" aria-label="选择活动"></select>
     </div>
     <div class="panel">
@@ -54,6 +54,11 @@
           <label>水平位置 <output id="x-value" for="x"></output><input id="x" type="range" min="0" max="1000"></label>
           <label>垂直位置 <output id="y-value" for="y"></output><input id="y" type="range" min="0" max="1000"></label>
           <label>缩放 <output id="zoom-value" for="zoom"></output><input id="zoom" type="range" min="100" max="250"></label>
+          <div class="rotation-control">
+            <label for="rotation">旋转 <output id="rotation-value" for="rotation"></output></label>
+            <button id="level" type="button" aria-label="将旋转角度归零">归零</button>
+            <input id="rotation" aria-label="旋转角度" type="range" min="-180" max="180" step="0.5" value="0">
+          </div>
         </div>
         <div class="row actions">
           <button id="reset">恢复默认</button><button id="undo" disabled>撤销调整</button>
@@ -61,7 +66,7 @@
         </div>
       </fieldset>
     </div>
-    <div class="row foot"><span>预览使用示例日期，调整只影响图片位置和大小。</span><a href="./sample.html?events=3" target="_blank" rel="noopener">查看三卡示例 ↗</a></div>
+    <div class="row foot"><span>预览使用示例日期，调整只影响图片位置、大小和角度。</span><a href="./sample.html?events=3" target="_blank" rel="noopener">查看三卡示例 ↗</a></div>
   </section>
 </main>
 </body>
