@@ -8,10 +8,10 @@
   <title>活动图取景 · 解手独享速查</title>
   <link rel="icon" href="./site-icon.png">
   <link rel="stylesheet" href="./browse.css?v=refresh-center-1">
-  <link rel="stylesheet" href="./admin.css?v=soft-fade-1">
+  <link rel="stylesheet" href="./admin.css?v=blur-guide-1">
   <script defer src="./site-config.js"></script>
-  <script defer src="./kv.js?v=ur4k-rotation-1"></script>
-  <script defer src="./admin.js?v=ur4k-rotation-1"></script>
+  <script defer src="./kv.js?v=full-source-1"></script>
+  <script defer src="./admin.js?v=blur-guide-1"></script>
 </head>
 <body class="studio">
 <header class="header">
@@ -35,19 +35,35 @@
   </form>
   <section id="editor" hidden>
     <div class="row title">
-      <div><h1>活动图取景</h1><p>拖动图片，滚轮缩放。旋转时以画框中心为轴，空白处自动补色。每种布局独立保存。</p></div>
+      <div><h1>活动图取景</h1><p>点击原图定位，拖动白框取景，滚轮缩放。每种布局单独保存。</p></div>
       <select id="activity" aria-label="选择活动"></select>
     </div>
     <div class="panel">
       <div class="row toolbar"><div id="modes" role="group" aria-label="选择布局"></div><span id="size"></span></div>
-      <div id="stage">
-        <div id="canvas">
-          <div id="example" class="active-activity-link" tabindex="0" role="group" aria-label="拖动横幅或用方向键调整位置">
-            <span class="event-status" id="state"></span>
-            <span class="group-label"><span class="event-code" id="code"></span><strong id="name"></strong></span>
-            <time class="active-activity-deadline"><span id="date"></span><span class="deadline-action" id="verb"></span></time>
+      <div class="workspace">
+        <section class="source-pane">
+          <div class="row pane-head">
+            <h2>完整原图</h2>
+            <span id="resolution"></span>
+            <label class="guide-toggle"><input type="checkbox" id="show-blur" checked>显示模糊范围</label>
           </div>
-        </div>
+          <div id="source" tabindex="0" role="group" aria-label="点击原图定位，拖动取景框或使用方向键移动，滚轮缩放">
+            <img id="original" alt="" draggable="false">
+            <div id="crop" hidden aria-hidden="true"></div>
+          </div>
+        </section>
+        <section class="preview-pane">
+          <div class="row pane-head"><h2>首页预览</h2><span>可直接拖动微调</span></div>
+          <div id="stage">
+            <div id="canvas">
+              <div id="example" class="active-activity-link" tabindex="0" role="group" aria-label="拖动横幅或用方向键调整位置">
+                <span class="event-status" id="state"></span>
+                <span class="group-label"><span class="event-code" id="code"></span><strong id="name"></strong></span>
+                <time class="active-activity-deadline"><span id="date"></span><span class="deadline-action" id="verb"></span></time>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
       <fieldset id="adjust" disabled>
         <div class="sliders">

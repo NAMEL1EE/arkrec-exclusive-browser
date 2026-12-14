@@ -23,10 +23,44 @@
 #modes button {border-color:transparent;padding:7px 12px;color:#536883}
 #modes [aria-pressed=true] {color:var(--selected-text);background:var(--selected-bg);border-color:var(--selected-edge);font-weight:600}
 #size,output {font-variant-numeric:tabular-nums}
+.workspace {display:grid;grid-template-columns:1fr 1fr;gap:20px;border-block:1px solid var(--edge);padding:18px 22px 22px}
+.workspace section {min-width:0;display:flex;flex-direction:column}
+.workspace h2 {font-size:15px;margin:0}
+.pane-head {margin-bottom:10px}
+.pane-head span {font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.studio .source-pane .pane-head {justify-content:flex-start;gap:8px}
+.guide-toggle {margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer;user-select:none;font-size:13px;color:var(--selected-text)}
+.guide-toggle input {margin:0;width:15px;height:15px;accent-color:#406fa6;cursor:pointer}
+#source {
+  position:relative;aspect-ratio:16/9;overflow:hidden;isolation:isolate;
+  cursor:crosshair;touch-action:none;user-select:none;background:#e8eef6
+}
+#original {display:block;width:100%;height:100%;pointer-events:none}
+#crop {
+  position:absolute;box-sizing:border-box;cursor:grab;border:2px solid white;
+  box-shadow:0 0 0 1px #14263d99,inset 0 0 0 1px #14263d66,0 0 0 200vmax #061a355e
+}
+#crop.hide-guide .art-blur {display:none}
+#crop .art-blur > span {
+  border-radius:0;z-index:-1;
+  -webkit-backdrop-filter:blur(calc(var(--blur) * var(--guide-scale)));
+  backdrop-filter:blur(calc(var(--blur) * var(--guide-scale)));
+}
+#crop .art-blur::after {
+  content:'';position:absolute;inset:0 50% 0 0;pointer-events:none;z-index:-1;
+  background:linear-gradient(to right,#19395c42 50%,transparent);
+  border-right:1px dashed #fffe;filter:drop-shadow(0 0 1px #14263daa)
+}
+#crop::before,#crop::after {
+  content:'';position:absolute;pointer-events:none;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:white;width:14px;height:1px;box-shadow:0 0 2px #112442bf
+}
+#crop::after {width:1px;height:14px}
+#source:active,#source:active #crop {cursor:grabbing}
 #stage {
-  display:grid;place-items:center;min-height:260px;padding:28px 20px;
+  flex:1;display:grid;place-items:center;min-height:170px;padding:12px 8px;
   background-color:#f6f9fd;background-image:radial-gradient(#d6dfed .85px,transparent .95px);
-  background-size:14px 14px;border-block:1px solid var(--edge);overflow:hidden;grid-template-columns:minmax(0,1fr)
+  background-size:14px 14px;border:1px solid var(--edge);border-radius:10px;overflow:hidden;grid-template-columns:minmax(0,1fr)
 }
 #canvas {position:relative}
 #example {position:absolute;top:0;left:0;transform-origin:top left;cursor:grab;touch-action:none;user-select:none;min-height:0;box-shadow:0 5px 20px #14325221}
@@ -57,7 +91,12 @@
   #modes button {grid-column:span 2}
   #modes button:nth-child(n+4) {grid-column:span 3}
   #modes button,.studio .panel button {font-size:13px;padding:7px 9px}
-  #stage {min-height:172px;padding:18px 8px}
+  .workspace {grid-template-columns:minmax(0,1fr);padding:12px 15px;gap:13px}
+  .workspace h2 {font-size:14px}
+  .pane-head span,.guide-toggle {font-size:12px}
+  .guide-toggle {gap:4px}
+  .pane-head {margin-bottom:6px}
+  #stage {min-height:100px;padding:10px 6px}
   .sliders {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .sliders input {height:21px;margin-top:5px}
   .studio .actions {gap:7px;margin-top:16px;padding-top:12px}
@@ -65,6 +104,7 @@
   #save {margin-left:auto}
 }
 @media(max-width:380px) {
+  .source-pane #resolution {display:none}
   .studio nav a {display:none}
   .studio .panel button {font-size:12px;padding:7px}
 }

@@ -7,6 +7,7 @@
     mobile:['手机整行',366,105], compact:['手机并排',178,118]
   }
   const card = $('example')
+  const source = $('source'), crop = $('crop')
   let key = '', art, current, drag, dirty = false, restoring = false, busy = false
   let mode = matchMedia('(max-width:760px)').matches ? 'compact' : 'triple'
   function message(text, error = false) {
@@ -42,14 +43,29 @@
     card.style.transform = 'scale(' + scale + ')'
   }
   new ResizeObserver(fit).observe($('stage'))
+  // Use the same blur layers as the homepage, scaled to the source overview.
+  function scaleGuide() {
+    if (current) crop.style.setProperty('--guide-scale',source.clientWidth/current.width)
+  }
+  new ResizeObserver(scaleGuide).observe(source)
+  $('show-blur').onchange = () => crop.classList.toggle('hide-guide', !$('show-blur').checked)
   function paint(options) {
     const value = kv.frame(card, art, options)
     if (!value) return
     current = value
+    // The image rotates about the card centre. Its footprint on the unrotated
+    // original is therefore the card rotated by the opposite angle.
+    const {w,h,width,height,left,top,rotation} = value
+    Object.assign(crop.style, {
+      width:100*w/width+'%', height:100*h/height+'%',
+      left:-100*left/width+'%', top:-100*top/height+'%',
+      transform:'rotate('+(-rotation)+'deg)'
+    })
+    scaleGuide()
+    crop.hidden = false
     for (const n of ['x','y']) {
-      const dist = n === 'x' ? value.dx : value.dy
-      const span = n === 'x' ? value.w : value.h
-      const pos = (dist + .7*span - kv.travel(value[n],dist,span)) / (dist + 1.4*span)
+      const axis = value.axes[n]
+      const pos = (axis.max - axis.offset(value[n])) / (axis.max - axis.min)
       $(n).value = Math.round(pos * 1000)
       $(n+'-value').textContent = Math.round(pos*1000)/10 + '%'
     }
@@ -60,6 +76,7 @@
     $('level').disabled = !value.rotation
   }
   function choose(next) {
+    drag = null
     mode = next
     const [,w,h] = layouts[mode]
     card.style.width = w + 'px'
@@ -73,6 +90,9 @@
   function selectArt(value) {
     art = value
     current = null
+    crop.hidden = true
+    $('original').removeAttribute('src')
+    $('resolution').textContent = '正在加载…'
     $('activity').value = art.id
     $('adjust').disabled = true
     card.querySelector('img')?.remove()
@@ -88,10 +108,20 @@
     choose(mode)
     kv.attach(card,art.name,()=>{
       if (art !== value) return
+      const img = card.querySelector('.event-art')
+      if (!crop.firstElementChild) crop.append(card.querySelector('.art-blur').cloneNode(true))
+      $('original').alt = art.name + '完整宣传图'
+      $('original').src = img.currentSrc
+      source.style.aspectRatio = img.naturalWidth + '/' + img.naturalHeight
+      $('resolution').textContent = img.naturalWidth + ' × ' + img.naturalHeight
       choose(mode)
       $('adjust').disabled = false
     })
-    card.querySelector('img').addEventListener('error',()=>message('原图加载失败，请重新选择活动。',true))
+    card.querySelector('img').addEventListener('error',()=>{
+      if (art !== value) return
+      $('resolution').textContent = '加载失败'
+      message('原图加载失败，请重新选择活动。',true)
+    })
   }
   for (const a of kv.catalog) $('activity').add(new Option(a.code + '　' + a.name, a.id))
   $('activity').onchange = () => {
@@ -107,15 +137,17 @@
   }
 
 
-  function move(start, dx, dy) {
-    // Convert a screen-space drag to the rotated image's local axes.
-    const angle = start.rotation * Math.PI / 180
-    const c = Math.cos(angle), s = Math.sin(angle)
-    const x = kv.encode(kv.travel(start.x,start.dx,start.w) - dx*c - dy*s, start.dx, start.w)
-    const y = kv.encode(kv.travel(start.y,start.dy,start.h) + dx*s - dy*c, start.dy, start.h)
+  function position(start,left,top) {
+    const x = start.axes.x.encode(start.pad-left)
+    const y = start.axes.y.encode(-top)
     if (x === current.x && y === current.y) return
     paint({...start,x,y})
     setDirty(true)
+  }
+  function move(start, dx, dy) {
+    const angle = start.rotation * Math.PI / 180
+    const c = Math.cos(angle), s = Math.sin(angle)
+    position(start,start.left + dx*c + dy*s,start.top - dx*s + dy*c)
   }
   function zoom(z) {
     const next = Math.max(100,Math.min(250,z))
@@ -123,9 +155,8 @@
     const factor = next/current.zoom
     const left = current.left*factor + current.w*(1-factor)/2
     const top = current.top*factor + current.h*(1-factor)/2
-    const {dx,dy,pad,height} = kv.frame(card,art,{zoom:next})
-    paint({zoom:next,rotation:current.rotation,
-      x:kv.encode(pad-left,dx,current.w), y:kv.encode(-top-height*art.top,dy,current.h)})
+    const {axes,pad} = kv.frame(card,art,{zoom:next})
+    paint({zoom:next,rotation:current.rotation,x:axes.x.encode(pad-left),y:axes.y.encode(-top)})
     setDirty(true)
   }
   function rotate(rotation) {
@@ -135,33 +166,51 @@
   }
   $('rotation').oninput = () => rotate(Number($('rotation').value))
   $('level').onclick = () => rotate(0)
-  card.onpointerdown = e => {
-    if (busy || !current || !e.isPrimary || e.button !== 0) return
-    card.setPointerCapture(e.pointerId)
-    drag = {x:e.clientX,y:e.clientY,start:current,id:e.pointerId}
-  }
-  card.onpointermove = e => {
-    if (!drag || e.pointerId !== drag.id || busy) return
-    const scale = card.clientWidth / card.getBoundingClientRect().width
-    move(drag.start,(e.clientX-drag.x)*scale,(e.clientY-drag.y)*scale)
-  }
-  card.onlostpointercapture = () => { drag = null }
-  card.addEventListener('wheel', e => {
-    if (!current || busy || e.ctrlKey || !e.deltaY) return
-    e.preventDefault()
-    zoom(current.zoom - Math.sign(e.deltaY)*3)
-  },{passive:false})
-  card.onkeydown = e => {
-    const delta = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[e.key]
-    if (!delta || !current || busy) return
-    e.preventDefault()
-    move(current,...delta.map(n=>n*(e.shiftKey?10:1)))
+  for (const surface of [source,card]) {
+    const overview = surface === source
+    surface.onpointerdown = e => {
+      if (busy || !current || drag || !e.isPrimary || e.button !== 0) return
+      const rect = surface.getBoundingClientRect()
+      const scale = (overview ? current.width : current.w) / rect.width
+      if (overview && e.target !== crop) {
+        position(current,current.w/2-(e.clientX-rect.left)*scale,current.h/2-(e.clientY-rect.top)*scale)
+      }
+      surface.setPointerCapture(e.pointerId)
+      drag = {x:e.clientX,y:e.clientY,start:current,id:e.pointerId,scale,tap:overview && e.target === crop}
+    }
+    surface.onpointermove = e => {
+      if (!drag || e.pointerId !== drag.id || busy) return
+      const {start,scale} = drag
+      const dx = (e.clientX-drag.x)*scale, dy = (e.clientY-drag.y)*scale
+      if (drag.tap && Math.hypot(dx,dy) < 3*scale) return
+      drag.tap = false
+      if (overview) position(start,start.left-dx,start.top-dy)
+      else move(start,dx,dy)
+    }
+    surface.onpointerup = e => {
+      if (!drag?.tap || e.pointerId !== drag.id || busy) return
+      const rect = source.getBoundingClientRect()
+      position(current,current.w/2-(e.clientX-rect.left)*drag.scale,current.h/2-(e.clientY-rect.top)*drag.scale)
+    }
+    surface.onlostpointercapture = () => { drag = null }
+    surface.addEventListener('wheel', e => {
+      if (!current || busy || drag || e.ctrlKey || !e.deltaY) return
+      e.preventDefault()
+      zoom(current.zoom - Math.sign(e.deltaY)*3)
+    },{passive:false})
+    surface.onkeydown = e => {
+      const delta = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[e.key]
+      if (!delta || !current || busy) return
+      e.preventDefault()
+      const [dx,dy] = delta.map(n=>n*(e.shiftKey?10:1))
+      if (overview) position(current,current.left-dx,current.top-dy)
+      else move(current,dx,dy)
+    }
   }
   for (const n of ['x','y']) $(n).oninput = () => {
-    const dist = n === 'x' ? current.dx : current.dy
-    const span = n === 'x' ? current.w : current.h
-    const offset = dist + .7*span - Number($(n).value)/1000 * (dist + 1.4*span)
-    paint({...current,[n]:kv.encode(offset,dist,span)})
+    const axis = current.axes[n]
+    const offset = axis.max - Number($(n).value)/1000 * (axis.max-axis.min)
+    paint({...current,[n]:axis.encode(offset)})
     setDirty(true)
   }
   $('zoom').oninput = () => zoom(Number($('zoom').value))
