@@ -133,7 +133,7 @@ for (const { cid, title, displayTime } of candidates) {
     if (!window) return null
     const intro = lines.find(line => line.includes(name) && /^(?:一、|[【〖])/.test(line)) ?? ''
     if (/故事集|联动|明日方舟\s*[×✕]/.test(title + ' ' + intro)) openOnly.add(name)
-    return { name, ...window, rerun: kind.endsWith('复刻'), noticeId: cid }
+    return { name, ...window, rerun: kind.endsWith('复刻'), noticeId: cid, announcedAt: displayTime }
   }, null)
   if (event && event.end >= now) announced.push(event)
 }

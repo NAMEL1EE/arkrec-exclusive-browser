@@ -97,13 +97,17 @@
     $('adjust').disabled = true
     card.querySelector('img')?.remove()
     card.style.removeProperty('--tone')
-    const future = art.code === 'UR'
+    const future = art.start ? art.start * 1000 > Date.now() : art.code === 'UR'
     $('canvas').classList.toggle('upcoming-activities',future)
     $('state').textContent = future ? '即将开放' : '正在开放'
     $('date').textContent = future ? '12/16 04:00' : art.id === 'tl' ? '12/19 03:59' : '12/16 03:59'
+    if (art.start) $('date').textContent = new Intl.DateTimeFormat('zh-CN',{
+      timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+    }).format((future ? art.start : art.end)*1000)
     $('verb').textContent = future ? ' 开放' : ' 结束'
-    $('code').textContent = art.code
-    $('name').textContent = art.name + (future ? '·复刻' : '')
+    $('code').hidden = !art.code
+    $('code').textContent = art.code || ''
+    $('name').textContent = art.name + (art.code === 'UR' ? '·复刻' : '')
     card.dataset.episode = art.name
     choose(mode)
     kv.attach(card,art.name,()=>{
@@ -123,7 +127,7 @@
       message('原图加载失败，请重新选择活动。',true)
     })
   }
-  for (const a of kv.catalog) $('activity').add(new Option(a.code + '　' + a.name, a.id))
+  for (const a of kv.catalog) $('activity').add(new Option((a.code ? a.code + '　' : '') + a.name, a.id))
   $('activity').onchange = () => {
     if (!canLeave()) { $('activity').value = art.id; return }
     selectArt(kv.catalog.find(a=>a.id === $('activity').value))

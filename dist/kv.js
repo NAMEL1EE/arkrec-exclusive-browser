@@ -1,10 +1,10 @@
 (() => {
   // referenceHeight only calibrates old zoom and position values. The full image is available.
-  const catalog = [
-    { id:'ds', name:'星星不愿入睡', code:'DS', src:'./kv-ds-4k.jpg', referenceHeight:.715, focus:[.369,.534], zoom:148, target:.637 },
-    { id:'tl', name:'时间啊，向前！', code:'TL', src:'./kv-tl-4k.jpg', referenceHeight:.68, focus:[.452,.335], zoom:134, target:.677 },
-    { id:'ur-4k', name:'未许之地', code:'UR', src:'./ur-kv-4k.jpg', focus:[.468,.325], zoom:176, tallZoom:178, target:.642 }
-  ]
+  const catalog = (window.ARKREC_KV_LIBRARY ?? []).map(a=>({
+    focus:[.46,.43],zoom:140,target:.64,...a
+  }))
+  const nameKey = name => name.normalize('NFKC').replace(/[\s-]+/g,'').replace(/·?复刻$/,'').toLowerCase()
+  const byName = new Map(catalog.map(a=>[nameKey(a.name),a]))
   const base = window.ARKREC_SITE_CONFIG
   const local = ['127.0.0.1','localhost'].includes(location.hostname) && location.protocol === 'http:'
   const endpoint = base?.artworkUrl || (base?.apiUrl ? new URL('/api/artwork',base.apiUrl).href : local ? '/api/artwork' : null)
@@ -120,7 +120,7 @@
     return {x,y,zoom,rotation,axes,pad,left,top,width,height,w,h}
   }
   function attach(card, episode, onReady) {
-    const art = catalog.find(a => a.name === episode)
+    const art = byName.get(nameKey(episode))
     if (!art) return
     const img = new Image()
     img.className = 'event-art'
@@ -156,7 +156,7 @@
   })
   function paintCard(card) {
     if (!card.isConnected) return observer.unobserve(card)
-    const art = catalog.find(a => a.name === card.dataset.episode)
+    const art = byName.get(nameKey(card.dataset.episode))
     if (art) frame(card, art, saved.get(art.id + '/' + layoutFor(card)))
   }
   async function load() {
